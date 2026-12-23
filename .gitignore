@@ -1,0 +1,6 @@
+__pycache__/
+.pytest_cache/
+.venv/
+# price data is licensed, keep it out of the repo
+data/*.csv
+!data/sample.csv
