@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Futures Trade Analysis (demo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: an instrument, black glass lit by one cyan source. Results stay in the blue family: aqua, solid = win; indigo, hollow = loss. Ice = the range lines. Mono for labels and numbers, sans for headings and reading. Header modes, one view at a time, status line at the foot. */
+:root{--bg:#000;--panel:rgba(7,8,9,.82);--panel2:#0d0f10;--line:#1c2427;--line2:#2c4a54;--tx:#d6f3fa;--mu:#8a9ea5;--ac:#2fd0f0;--ice:#b9ecfa;--win:#35f0dc;--loss:#7f86ff;--warn:#b9ecfa;
+--disp:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;--sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 var(--sans)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.lbl{font:500 11px/1.3 var(--disp);letter-spacing:.09em;text-transform:uppercase;color:var(--mu)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}.pos{color:var(--win)}.neg{color:var(--loss)}.mut{color:var(--mu)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,#2a3236 .6px,transparent 1px) 0 0/22px 22px;opacity:.34;-webkit-mask-image:radial-gradient(80% 80% at 50% 45%,#000,transparent);mask-image:radial-gradient(80% 80% at 50% 45%,#000,transparent)}
+.app{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%}
+.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px 18px;padding:10px 22px 8px;border-bottom:1px solid var(--line);background:#000}
+.brand{display:flex;align-items:center;gap:11px;font:600 16px/1 var(--disp);letter-spacing:.14em;white-space:nowrap}
+.brand svg{width:30px;height:30px;flex:none}.brand small{display:block;font:500 11px/1 var(--disp);letter-spacing:.12em;color:var(--mu);margin-top:5px}
+#nav{display:flex;gap:3px;overflow-x:auto;scrollbar-width:none}
+#nav button{all:unset;cursor:pointer;position:relative;padding:9px 18px;font:500 12px/1 var(--disp);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);white-space:nowrap;background:#0c0e0f;clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);transition:color .15s,background .15s}
+#nav button:hover{color:var(--tx);background:#171c1e}
+#nav button.on{color:#00131a;background:linear-gradient(180deg,#7fe9fb,#2fd0f0)}
+#nav button:focus-visible{outline:0;color:#fff;background:#12475a}
+.stat{display:flex;justify-content:flex-end;align-items:center;gap:14px;min-width:0}
+.stat .t{text-align:right;white-space:nowrap}#clock{font:500 21px/1.1 var(--disp);font-variant-numeric:tabular-nums;color:var(--ice)}
+.chip{display:inline-block;font:500 11px/1 var(--disp);letter-spacing:.07em;padding:5px 8px;border:1px solid var(--line2);color:var(--mu);white-space:nowrap}
+#srcSel{background:#0c0f10;border:1px solid var(--line2);padding:6px 8px;font:500 12px var(--disp);max-width:180px;min-width:0}
+.foot{display:flex;align-items:center;gap:14px;border-top:1px solid var(--line);padding:0 22px;height:30px;overflow:hidden;font:12px var(--mono);color:var(--mu)}
+.tickw{flex:1;overflow:hidden;white-space:nowrap;-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
+#tick{display:inline-block;animation:tick 90s linear infinite}#tick b{color:var(--ice);font-weight:500;margin-right:7px}#tick span{margin-right:46px}@keyframes tick{to{transform:translateX(-50%)}}
+main{overflow:auto;padding:14px 22px 22px;min-width:0;scrollbar-color:var(--line2) transparent}
+.view{display:none;flex-direction:column;gap:14px;max-width:1640px;margin:0 auto}.view.on{display:flex}
+.vh{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.vh h1{font:600 24px/1.2 var(--sans);letter-spacing:.01em;margin:0;text-wrap:balance}.vh p{margin:4px 0 0;color:var(--mu);max-width:68ch}
+.panel{--k:var(--ac);position:relative;min-width:0;background:var(--panel);border:1px solid var(--line)}
+.panel::before{content:"";position:absolute;inset:-1px;pointer-events:none;background:linear-gradient(var(--k),var(--k)) 0 0/14px 1px,linear-gradient(var(--k),var(--k)) 0 0/1px 14px,linear-gradient(var(--k),var(--k)) 100% 0/14px 1px,linear-gradient(var(--k),var(--k)) 100% 0/1px 14px,linear-gradient(var(--k),var(--k)) 0 100%/14px 1px,linear-gradient(var(--k),var(--k)) 0 100%/1px 14px,linear-gradient(var(--k),var(--k)) 100% 100%/14px 1px,linear-gradient(var(--k),var(--k)) 100% 100%/1px 14px;background-repeat:no-repeat}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:6px 14px;padding:9px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:none}
+.ph>.lbl:first-child{color:var(--ice);display:flex;align-items:center;gap:9px}.ph>.lbl:first-child::before{content:"";width:10px;height:8px;background:var(--ac);clip-path:polygon(0 0,60% 0,100% 100%,40% 100%)}
+.pb{padding:14px}
+.btn{background:#0c0f10;border:1px solid var(--line2);padding:7px 14px;cursor:pointer;font:500 13px/1.2 var(--disp);letter-spacing:.04em;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px));transition:background .15s}
+.btn:hover{background:#1a2225}.btn.pri{background:linear-gradient(180deg,#7fe9fb,#2fd0f0);border-color:transparent;color:#00131a;font-weight:600}.btn.pri:hover{background:#b9f3fd}.btn:focus-visible{outline-offset:-4px;outline-color:#fff}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
+@media(max-width:1180px){.top{grid-template-columns:1fr auto}#nav{grid-column:1/-1;grid-row:2}}
+@media(max-width:620px){.top,main,.foot{padding-left:16px;padding-right:16px}#saveChip{font-size:11px}.brand small{display:none}.stat{flex-wrap:wrap;gap:6px}#nav button{padding:9px 14px}}
+</style>
+<div class="app">
+<header class="top">
+  <div class="brand"><svg viewBox="0 0 30 30" fill="none" stroke="#2fd0f0" aria-hidden="true"><ellipse cx="15" cy="15" rx="13.5" ry="5"/><ellipse cx="15" cy="15" rx="13.5" ry="5" transform="rotate(60 15 15)"/><ellipse cx="15" cy="15" rx="13.5" ry="5" transform="rotate(120 15 15)"/><circle cx="15" cy="15" r="2.6" fill="#b9ecfa" stroke="none"/></svg><span>TRADE ANALYSIS<small>NQ futures</small></span></div>
+  <nav id="nav" aria-label="Views"><button data-go="overview">Overview</button><button data-go="playbook">Playbook</button><button data-go="journal">Journal</button><button data-go="review">Review</button><button data-go="patterns">Patterns</button><button data-go="lab">Lab</button><button data-go="backtest">Backtest</button></nav>
+  <div class="stat"><select id="srcSel" aria-label="Which trades to show"></select><div class="t"><div id="clock">--:--:--</div><div class="lbl" id="cdLbl">New York time</div></div></div>
+</header>
+<main>
+<div style="border:1px solid var(--line2);padding:7px 14px;margin:0 auto 14px;max-width:1640px;font-size:13px;color:var(--mu)">Demo with <b style="color:var(--ice)">synthetic prices</b>. Trades you log here stay in your browser.</div>
+
+<style>
+.stage{position:relative;display:grid;grid-template-columns:minmax(200px,250px) minmax(0,1fr) minmax(200px,250px);gap:26px;align-items:center;min-height:650px}
+#coreCv{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:pan-y}
+.dialbox{height:650px;pointer-events:none;position:relative}
+.read{position:absolute;left:50%;bottom:calc(50% - 25%);transform:translate(-50%,50%);text-align:center;white-space:nowrap;font:500 12px/1.35 var(--disp);letter-spacing:.04em;padding:4px 12px;background:rgba(1,8,12,.86);border:1px solid var(--line2);color:var(--ice);opacity:0;transition:opacity .15s}.read.on{opacity:1}
+.hcol{position:relative;z-index:1;display:flex;flex-direction:column;gap:10px;pointer-events:none}.hcol>*{pointer-events:auto}.hcol .lines{display:flex;flex-direction:column;gap:10px}
+.rd{padding:10px 14px}.rd .v{font:500 27px/1.15 var(--disp);font-variant-numeric:tabular-nums;margin-top:3px}.rd .s{font-size:12px;color:var(--mu)}
+.rd.g{display:grid;grid-template-columns:62px 1fr;gap:12px;align-items:center}.rd.g svg{width:62px;height:62px}
+.fcard{padding:9px 14px;cursor:default;transition:background .15s}.fcard:hover,.fcard.on,.fcard:focus{background:#12171a}
+.fcard .r{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.fcard .n{font:500 23px/1.2 var(--disp)}.fcard .s{font-size:12px;color:var(--mu)}
+.key{display:flex;gap:6px 22px;justify-content:center;flex-wrap:wrap;font-size:12px;color:var(--mu)}.key b{color:var(--ice);font-weight:500}
+.low{display:grid;grid-template-columns:1.25fr 1fr 1.15fr;gap:14px}#eqCv{display:block;width:100%;height:210px}
+.fix{display:flex;flex-direction:column;gap:11px}.fix .big{font:500 20px/1.25 var(--sans)}
+.row{display:grid;grid-template-columns:58px 1fr auto 62px;gap:10px;align-items:center;padding:7px 14px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px}.row:last-child{border-bottom:0}.row:hover{background:#12171a}.row span:last-child{text-align:right}
+@media(max-width:1100px){.low{grid-template-columns:1fr}.stage{grid-template-columns:minmax(170px,210px) minmax(0,1fr) minmax(170px,210px);gap:12px}.dialbox{height:480px}}
+@media(max-width:860px){.stage{grid-template-columns:1fr 1fr;min-height:0;align-items:start}.dialbox{grid-column:1/-1;grid-row:1;height:min(94vw,520px)}}
+</style>
+<style>.winbox{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(250px,330px);gap:18px 30px;align-items:center;padding:16px 20px}.winbox p{margin:0;font-size:13px;color:var(--mu)}.winbox p b{color:var(--tx)}
+.wbig b{display:block;font:500 68px/1 var(--disp);color:var(--win);margin:4px 0}.wbig span{font-size:13px;color:var(--mu)}.wbar{display:flex;gap:3px;height:26px}.wkey{display:flex;flex-wrap:wrap;gap:4px 20px;margin:9px 0;font-size:13px}.wkey i{display:inline-block;width:10px;height:10px;margin-right:7px}
+.wedge{border-left:1px solid var(--line2);padding-left:22px}.mini td,.mini th{padding:3px 10px 3px 0;border:0;font-size:13px;letter-spacing:0;text-transform:none}.mini tr{cursor:default}.mini tr:hover{background:none!important}.winbox .empty{grid-column:1/-1}
+@media(max-width:980px){.winbox{grid-template-columns:1fr}.wedge{border-left:0;border-top:1px solid var(--line2);padding:14px 0 0}}</style>
+<section class="view" data-view="overview">
+  <div class="vh"><h1 data-t="How your trading is doing|How the strategy did on 49 sample nights">How the strategy did on 49 sample nights</h1><button class="btn pri" data-act="add">Log a trade</button></div>
+  <div class="panel winbox" id="winBox"></div>
+  <div class="stage" id="stage"><canvas id="coreCv" role="img" aria-label="Session dial with one bar per closed trade around a particle core"></canvas>
+    <div class="hcol"><div id="hudL" class="lines"></div><div id="flowL" class="lines"></div></div>
+    <div class="dialbox" id="dialbox"><div class="read" id="dialRead"></div></div>
+    <div class="hcol"><div id="hudR" class="lines"></div><div id="flowR" class="lines"></div></div>
+  </div>
+  <div class="key"><span><b>Outer ring</b> 24 hours, New York time, with a dot at each entry</span><span><b>Bars</b> one per trade: outward won, inward lost</span><span>Drag the core to turn it, select a bar to review the trade</span></div>
+  <div class="low">
+    <div class="panel"><div class="ph"><span class="lbl">Equity in R</span><span class="lbl" id="eqLbl"></span></div><canvas id="eqCv"></canvas></div>
+    <div class="panel"><div class="ph"><span class="lbl">Fix this next</span></div><div class="pb fix" id="fix"></div></div>
+    <div class="panel"><div class="ph"><span class="lbl">Latest trades</span></div><div id="recent"></div></div>
+  </div>
+</section>
+
+<style>
+.play{display:grid;grid-template-columns:240px minmax(0,1fr);gap:14px;align-items:start}@media(max-width:900px){.play{grid-template-columns:minmax(0,1fr)}}
+.part{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);font:500 14px/1.3 var(--sans);color:var(--mu)}
+.part:last-child{border-bottom:0}.part:hover{background:#12171a;color:var(--tx)}.part.on{color:var(--tx);background:linear-gradient(90deg,rgba(47,208,240,.13),transparent);box-shadow:inset 3px 0 0 var(--ac)}.part:focus-visible{outline:2px solid var(--ac);outline-offset:-3px}
+.part .k{color:var(--ac)}.part .s{font:12px var(--mono)}
+#diag{display:block;width:100%;height:500px;cursor:crosshair}
+.steps{display:flex;gap:6px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line)}
+.step{all:unset;cursor:pointer;font:500 13px/1 var(--disp);color:var(--mu);padding:8px 12px;border:1px solid var(--line)}.step:hover{border-color:var(--ac)}.step.on{color:var(--ice);border-color:var(--line2);background:#10181b}.step.held{color:#00131a;background:var(--ac)}.step:focus-visible{outline:2px solid var(--ice)}
+.rules{margin:0;padding-left:19px;display:flex;flex-direction:column;gap:6px;max-width:65ch}.rules li::marker{color:var(--ac);font-family:var(--disp)}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px}.kv div{border-left:2px solid var(--line2);padding:3px 10px;font-size:12px;color:var(--mu)}.kv b{display:block;font:500 18px/1.25 var(--disp);color:var(--tx)}.kv b.pos{color:var(--win)}.kv b.neg{color:var(--loss)}
+.open{display:flex;flex-wrap:wrap;gap:6px}.open .chip{border-style:dashed;color:var(--ice);letter-spacing:.02em;font-size:12px}
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;align-items:end}
+.fld{display:flex;flex-direction:column;gap:5px;min-width:0}.fld input,.fld select,.fld textarea,.bar select{background:#050606;border:1px solid var(--line2);padding:7px 9px;min-width:0;border-radius:0}.fld input,.fld select,.fld textarea{width:100%}.fld input[type=range]{padding:0;accent-color:var(--ac)}
+.realx{display:flex;gap:18px;flex-wrap:wrap}.realx img{width:220px;max-height:260px;object-fit:contain;object-position:left top;max-width:100%;border:1px solid var(--line2)}.realx>div{flex:1;min-width:220px}
+</style>
+<section class="view" data-view="playbook">
+  <div class="vh"><div><h1>Your strategy, part by part</h1><p>What to look for, the rules, and how your logged trades of each kind have done.</p></div><button class="btn" data-act="case">Add a case</button></div>
+  <div class="play"><div class="panel" id="parts"></div><div style="display:flex;flex-direction:column;gap:14px;min-width:0" id="partBody"></div></div>
+</section>
+
+<style>
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.bar select{font:500 13px var(--disp)}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+th{font:500 11px var(--disp);letter-spacing:.1em;text-transform:uppercase;color:var(--ac);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line2);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}tbody tr{cursor:pointer}tbody tr:hover{background:#12171a}td.r,th.r{text-align:right}
+.dots{display:inline-flex;gap:3px}.dots i{width:5px;height:12px;background:var(--line)}.dots i.y{background:var(--win)}.dots i.n{background:transparent;box-shadow:inset 0 0 0 1px var(--loss)}
+.tag{display:inline-block;font:500 11px var(--disp);padding:3px 7px;border:1px solid #3c4290;color:#b9bdff;margin:0 4px 4px 0}td .tag{margin-bottom:0}.tag.auto{border-style:dashed}
+.oc{font:600 11px var(--disp);letter-spacing:.06em;padding:3px 7px;text-transform:uppercase;border:1px solid var(--line2);color:var(--mu)}.oc.win{background:var(--win);border-color:var(--win);color:#00211e}.oc.loss{border-color:var(--loss);color:var(--loss)}
+.empty{padding:28px 14px;color:var(--mu);text-align:center}
+</style>
+<section class="view" data-view="journal">
+  <div class="vh"><div><h1 data-t="Every trade you've logged|Every backtest trade">Every trade you've logged</h1><p data-t="Select a row to review it.|The rules run on 49 nights of synthetic data. Select a row to see it on the chart.">Select a row to review it.</p></div><div class="bar">
+    <select id="fSetup" aria-label="Filter by setup"></select><select id="fOut" aria-label="Filter by result"><option value="">All results</option><option value="win">Wins</option><option value="loss">Losses</option><option value="be">Breakeven</option><option value="open">Open</option></select>
+    <button class="btn" data-act="import">Import</button><button class="btn" data-act="export">Export</button><button class="btn pri" data-act="add">Log a trade</button></div></div>
+  <div class="panel tw"><table><thead><tr><th>Date (ET)</th><th>Setup</th><th>Bias</th><th>Side</th><th class="r">Entry</th><th class="r">From line</th><th class="r">Risk</th><th class="r">Plan</th><th class="r">Result</th><th class="r">P&amp;L</th><th>Rules</th><th>Mistakes</th></tr></thead><tbody id="jBody"></tbody></table><div class="empty" id="jEmpty" hidden>No trades match these filters.</div></div>
+</section>
+
+<style>
+.rev{align-items:start;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:14px}@media(max-width:980px){.rev,.pat{grid-template-columns:minmax(0,1fr)!important}}
+#revCv{display:block;width:100%;height:560px}.checks{display:flex;flex-direction:column;gap:9px}
+.ck{display:grid;grid-template-columns:20px 1fr;gap:8px;font-size:13px}.ck i{font:normal 600 14px var(--disp)}.ck.y i{color:var(--win)}.ck.n i{color:var(--loss)}.ck.q{color:var(--mu)}.ck small{display:block;color:var(--mu);font-size:12px}
+.better{border-left:3px solid var(--ac);background:linear-gradient(90deg,rgba(47,208,240,.08),transparent);padding:12px 14px}
+.leg{display:flex;gap:6px 18px;flex-wrap:wrap;padding:9px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--mu)}
+.rr{display:flex;gap:16px;align-items:center}.rr svg{width:104px;height:104px;flex:none}
+</style>
+<section class="view" data-view="review">
+  <div class="vh"><div><h1 id="revTitle">Trade review</h1><p id="revSub"></p></div><div class="bar"><button class="btn" data-act="prev">Older</button><button class="btn" data-act="next">Newer</button><button class="btn" data-act="edit">Edit</button><button class="btn" data-act="del" id="delBtn">Delete</button></div></div>
+  <div class="rev"><div class="panel"><div class="ph"><span class="lbl" id="revHead">Levels to scale</span><span class="lbl" id="revSrc"></span></div><canvas id="revCv"></canvas>
+    <div class="leg" id="revLeg"><span>● your entry</span><span>○ entry at the line</span><span class="pos">Aqua: target zone</span><span class="neg">Indigo: risk zone</span><span>Dashed: entry to exit</span></div></div>
+    <div style="display:flex;flex-direction:column;gap:14px;min-width:0" id="revSide"></div></div>
+</section>
+
+<style>
+.pat{align-items:start;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:14px}.starwrap{position:relative}#starCv{display:block;width:100%;height:640px;cursor:crosshair}
+.tip{position:absolute;pointer-events:none;background:#050606;border:1px solid var(--ac);padding:7px 11px;font:12px/1.5 var(--mono);z-index:3;white-space:nowrap}
+.brk{display:flex;flex-direction:column;gap:8px}.bk{display:grid;grid-template-columns:minmax(100px,1.3fr) 26px 1.3fr 60px;gap:8px;align-items:center;font-size:13px}
+.bk .t{height:8px;background:repeating-linear-gradient(90deg,var(--line) 0 3px,transparent 3px 5px);overflow:hidden}.bk .t i{display:block;height:100%;background:repeating-linear-gradient(90deg,var(--ac) 0 3px,transparent 3px 5px)}
+</style>
+<section class="view" data-view="patterns">
+  <div class="vh"><div><h1 data-t="What repeats in your trades|What repeats in the backtest">What repeats in your trades</h1><p>Each atom is a setup and bias. Each electron is a trade, and tighter orbits are entries closer to the line.</p></div></div>
+  <div class="pat"><div class="panel"><div class="ph"><span class="lbl">Setup atoms</span><span class="lbl"><span class="pos">● won</span> &nbsp; <span class="neg">○ lost</span> &nbsp; size = R</span></div><div class="starwrap"><canvas id="starCv"></canvas><div class="tip" id="starTip" hidden></div></div></div>
+    <div style="display:flex;flex-direction:column;gap:14px;min-width:0" id="patSide"></div></div>
+</section>
+
+<style>
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.tile{padding:11px 14px}.tile .v{font:500 24px/1.2 var(--disp);margin-top:4px}.tile .s{font-size:12px;color:var(--mu)}#labCv{display:block;width:100%;height:460px}
+</style>
+<section class="view" data-view="lab">
+  <div class="vh"><div><h1>Where these results could lead</h1><p data-t="Your logged equity, then 300 possible futures made by redrawing your own trades at random.|The backtest equity, then 300 possible futures made by redrawing those trades at random."></p></div>
+  <div class="bar"><select id="labBasis" aria-label="Which results to project"><option value="actual">As traded</option><option value="plan">Following your plan</option></select><label class="lbl" for="labN">Trades ahead</label><select id="labN"><option>50</option><option selected>100</option><option>200</option></select><button class="btn" data-act="reshuffle">Redraw</button></div></div>
+  <div class="mut" id="labNote" style="font-size:13px;max-width:80ch"></div>
+  <div class="panel"><div class="ph"><span class="lbl">Equity in R</span><span class="lbl" id="labRead">Hover the chart</span></div><canvas id="labCv"></canvas></div>
+  <div class="tiles" id="labTiles"></div>
+</section>
+
+<style>#btCv{display:block;width:100%;height:470px;cursor:crosshair}#btBody{display:flex;flex-direction:column;gap:14px}.note{border-left:3px solid var(--ac);padding:4px 14px;max-width:95ch}</style>
+<section class="view" data-view="backtest">
+  <div class="vh"><div><h1>Your rules on 49 sample nights</h1><p>Synthetic random-walk prices, so there is no edge to find here. Swap in your own data with the export command.</p></div></div>
+  <div class="note"><b>This is demo data.</b> <span class="mut">Every result on this page comes from randomly generated prices. It shows how the tool works, not how the strategy performs.</span></div>
+  <div id="btBody"></div>
+</section>
+</main>
+<footer class="foot"><span id="saveChip" style="white-space:nowrap">Connecting</span><div class="tickw" aria-hidden="true"><div id="tick"></div></div></footer>
+</div>
+
+<style>
+dialog{background:#060707;color:var(--tx);border:1px solid var(--ac);padding:0;width:min(740px,94vw);max-height:92vh;box-shadow:0 0 60px rgba(0,0,0,.9)}dialog::backdrop{background:rgba(0,0,0,.82)}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}.dh b{font:600 18px var(--sans)}
+.db{padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:13px}.db .wide{grid-column:1/-1}
+.df{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid var(--line);flex-wrap:wrap}#fCalc{font:12px var(--mono);color:var(--ice)}
+.quick{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}.quick button{all:unset;cursor:pointer;font:500 12px var(--disp);padding:4px 8px;border:1px solid var(--line2);color:var(--mu)}.quick button:hover,.quick button:focus-visible{color:var(--tx);border-color:var(--ac)}
+</style>
+
+<dialog id="tradeDlg"><form id="tradeForm">
+  <div class="dh"><b id="tradeDlgTitle">Log a trade</b><button type="button" class="btn" data-close>Close</button></div>
+  <div class="db">
+    <label class="fld"><span class="lbl">Date (ET)</span><input type="date" id="f-date" required></label>
+    <label class="fld"><span class="lbl">Entry time (ET)</span><input type="time" id="f-time"></label>
+    <label class="fld"><span class="lbl">Setup</span><select id="f-setup"></select></label>
+    <label class="fld"><span class="lbl">Bias before Asia</span><select id="f-bias"><option value="bull">Bullish</option><option value="bear">Bearish</option><option value="unsure">Unsure</option></select></label>
+    <label class="fld"><span class="lbl">Line traded</span><select id="f-line"><option value="top">Range high</option><option value="bottom">Range low</option></select></label>
+    <label class="fld"><span class="lbl">Side</span><select id="f-dir"><option value="long">Long</option><option value="short">Short</option></select></label>
+    <label class="fld"><span class="lbl">Range high</span><input type="number" step="0.25" id="f-hi" required></label>
+    <label class="fld"><span class="lbl">Range low</span><input type="number" step="0.25" id="f-lo" required></label>
+    <label class="fld"><span class="lbl">Entry</span><input type="number" step="0.25" id="f-entry" required></label>
+    <label class="fld"><span class="lbl">Stop</span><input type="number" step="0.25" id="f-stop" required></label>
+    <label class="fld"><span class="lbl">Target</span><input type="number" step="0.25" id="f-target" required><span class="quick"><button type="button" data-act="rr" data-rr="6">1:6</button><button type="button" data-act="rr" data-rr="8">1:8</button><button type="button" data-act="rr" data-rr="10">1:10</button></span></label>
+    <label class="fld"><span class="lbl">Exit (blank if open)</span><input type="number" step="0.25" id="f-exit"></label>
+    <label class="fld"><span class="lbl">Highest open profit ($)</span><input type="number" min="0" step="10" id="f-mfe" placeholder="e.g. 540"></label>
+    <label class="fld"><span class="lbl">Minis</span><input type="number" min="1" step="1" id="f-qty" value="1" required></label>
+    <label class="fld"><span class="lbl">Entry quality, 1 to 5</span><input type="number" min="1" max="5" step="1" id="f-q" value="3"></label>
+    <label class="fld wide"><span class="lbl">Mistakes, comma separated</span><input type="text" id="f-mist" placeholder="Chased entry, Weak rejection"><span class="quick" id="mistQuick"></span></label>
+    <label class="fld wide"><span class="lbl">What happened</span><textarea id="f-notes" rows="2"></textarea></label>
+    <label class="fld wide"><span class="lbl">Lesson for next time</span><textarea id="f-lesson" rows="2"></textarea></label>
+  </div>
+  <div class="df"><span id="fCalc"></span><button class="btn pri" type="submit">Save trade</button></div>
+</form></dialog>
+
+<dialog id="caseDlg"><form id="caseForm">
+  <div class="dh"><b>Add a case</b><button type="button" class="btn" data-close>Close</button></div>
+  <div class="db">
+    <label class="fld wide"><span class="lbl">Name</span><input type="text" id="c-name" required placeholder="Sweep then reverse"></label>
+    <label class="fld wide"><span class="lbl">What it is</span><textarea id="c-desc" rows="2"></textarea></label>
+    <label class="fld wide"><span class="lbl">Rules, one per line</span><textarea id="c-rules" rows="5"></textarea></label>
+  </div>
+  <div class="df"><span class="mut" style="font-size:12px">The new case appears in the playbook and in the trade form.</span><button class="btn pri" type="submit">Save case</button></div>
+</form></dialog>
+
+<dialog id="ioDlg">
+  <div class="dh"><b id="ioTitle">Export</b><button type="button" class="btn" data-close>Close</button></div>
+  <div class="db"><label class="fld wide"><span class="lbl" id="ioLbl">Trades as JSON</span><textarea id="io-text" rows="12" style="font:12px var(--mono)"></textarea></label></div>
+  <div class="df"><span class="mut" id="ioMsg" style="font-size:12px"></span><span><button class="btn" type="button" data-act="copy" id="ioCopy">Copy</button> <button class="btn pri" type="button" data-act="doImport" id="ioGo">Import these trades</button></span></div>
+</dialog>
+
+<script src="backtest.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
